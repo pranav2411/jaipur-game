@@ -381,6 +381,7 @@ export class JaipurWorld {
     this.buildTrafficLights();
     this.buildCityScenery();
     this.buildJaipurPedestrians();
+    this.buildJaipurStreetLife();
     this.buildPickups();
     this.streamRealJaipurMapAndOSM();
   }
@@ -1464,56 +1465,312 @@ export class JaipurWorld {
   }
 
   buildJaipurPedestrians() {
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0xc68642 });
-    const turbanColors = [0xff1744, 0xff9100, 0xffea00, 0xd500f9, 0x00e676];
-    const outfitColors = [0xd81b60, 0x1e88e5, 0xfdd835, 0x43a047, 0xf4511e, 0x8e24aa, 0xffffff];
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xb97a45, roughness: 0.75 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1b1918, roughness: 0.9 });
+    const turbanColors = [0xd62828, 0xe85d04, 0xf4a261, 0x9b2226, 0x2a9d8f];
+    const menColors = [0xe2e8f0, 0x3b5998, 0x6b7280, 0xd97706, 0x475569, 0x991b1b];
+    const sareeColors = [0xc9184a, 0xe07a5f, 0x7209b7, 0x2a9d8f, 0xf4a261, 0x1d4ed8];
+    const uniformMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.8 });
+    const shirtWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
+    const bagColors = [0xef4444, 0x2563eb, 0x16a34a, 0xf59e0b];
 
-    const totalPeds = 36;
+    const totalPeds = 64;
     for (let i = 0; i < totalPeds; i++) {
-      const t = (i / totalPeds + Math.random() * 0.005) % 1;
+      const t = (i / totalPeds + Math.random() * 0.004) % 1;
       const s = this.getSampleAt(t);
       if (s.point.y > 1.0) continue;
 
       const side = i % 2 === 0 ? -1 : 1;
-      const sideOffset = this.roadWidth * 0.5 + 2.6 + (i % 3) * 0.7;
+      const sideOffset = this.roadWidth * 0.5 + 2.5 + (i % 3) * 0.7;
       const checkPos = s.point.clone().addScaledVector(s.right, side * sideOffset);
       if (this.isTooCloseToAnyRoad(checkPos.x, checkPos.z, this.roadWidth * 0.5 + 1.8)) continue;
 
       const pedGroup = new THREE.Group();
-      const outfitMat = new THREE.MeshLambertMaterial({ color: outfitColors[i % outfitColors.length] });
-      const turbanMat = new THREE.MeshLambertMaterial({ color: turbanColors[i % turbanColors.length] });
+      const role = i % 3; // 0 = Man, 1 = Woman in Saree/Kurti, 2 = School Kid
 
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.85, 0.28), outfitMat);
-      torso.position.y = 0.95;
-      pedGroup.add(torso);
+      if (role === 1) {
+        // Woman in Saree / Kurti + Dupatta
+        const sareeMat = new THREE.MeshStandardMaterial({ color: sareeColors[i % sareeColors.length], roughness: 0.8 });
+        const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.78, 8), sareeMat);
+        skirt.position.y = 0.42;
+        skirt.castShadow = true;
+        const blouse = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.45, 8), sareeMat);
+        blouse.position.y = 1.02;
+        const pallu = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.28), sareeMat);
+        pallu.position.set(0.14, 0.98, 0);
+        pallu.rotation.z = -0.18;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), skinMat);
+        head.position.y = 1.42;
+        const bun = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), hairMat);
+        bun.position.set(0, 1.44, -0.15);
+        pedGroup.add(skirt, blouse, pallu, head, bun);
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.25, 0.1), skinMat);
+        legL.position.set(-0.08, 0.12, 0);
+        const legR = legL.clone();
+        legR.position.x = 0.08;
+        pedGroup.add(legL, legR);
 
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), skinMat);
-      head.position.y = 1.52;
-      pedGroup.add(head);
+        this.scene.add(pedGroup);
+        this.pedestrians.push({
+          mesh: pedGroup, legL, legR, t, side, sideOffset,
+          speed: (0.00042 + (i % 3) * 0.00012) * (i % 4 === 0 ? -1 : 1), phase: i * 0.7
+        });
+      } else if (role === 2) {
+        // School Kid with Backpack
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.22), shirtWhiteMat);
+        torso.position.y = 0.72;
+        torso.castShadow = true;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), skinMat);
+        head.position.y = 1.12;
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+        hair.position.y = 1.14;
+        const bag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.34, 0.15),
+          new THREE.MeshStandardMaterial({ color: bagColors[i % bagColors.length], roughness: 0.7 })
+        );
+        bag.position.set(0, 0.74, -0.18);
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.14), uniformMat);
+        legL.position.set(-0.09, 0.22, 0);
+        const legR = legL.clone();
+        legR.position.x = 0.09;
+        pedGroup.add(torso, head, hair, bag, legL, legR);
 
-      const pagdi = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.08, 6, 8), turbanMat);
-      pagdi.rotation.x = Math.PI / 2;
-      pagdi.position.y = 1.64;
-      pedGroup.add(pagdi);
+        this.scene.add(pedGroup);
+        this.pedestrians.push({
+          mesh: pedGroup, legL, legR, t, side, sideOffset,
+          speed: (0.00055 + (i % 3) * 0.00012) * (i % 2 === 0 ? -1 : 1), phase: i * 1.1
+        });
+      } else {
+        // Local Man / Uncle-ji (Kurta or Shirt, half with Rajasthani Pagdi)
+        const outfitMat = new THREE.MeshStandardMaterial({ color: menColors[i % menColors.length], roughness: 0.8 });
+        const trouserMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.78, 0.26), outfitMat);
+        torso.position.y = 0.96;
+        torso.castShadow = true;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 8), skinMat);
+        head.position.y = 1.5;
+        pedGroup.add(torso, head);
+        if (i % 2 === 0) {
+          const turbanMat = new THREE.MeshStandardMaterial({ color: turbanColors[i % turbanColors.length], roughness: 0.75 });
+          const pagdi = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.07, 6, 8), turbanMat);
+          pagdi.rotation.x = Math.PI / 2;
+          pagdi.position.y = 1.62;
+          pedGroup.add(pagdi);
+        } else {
+          const hair = new THREE.Mesh(new THREE.SphereGeometry(0.175, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+          hair.position.y = 1.52;
+          pedGroup.add(hair);
+        }
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.56, 0.17), trouserMat);
+        legL.position.set(-0.11, 0.28, 0);
+        const legR = legL.clone();
+        legR.position.x = 0.11;
+        pedGroup.add(legL, legR);
 
-      const legGeo = new THREE.BoxGeometry(0.16, 0.55, 0.18);
-      const legL = new THREE.Mesh(legGeo, outfitMat);
-      legL.position.set(-0.12, 0.3, 0);
-      const legR = new THREE.Mesh(legGeo, outfitMat);
-      legR.position.set(0.12, 0.3, 0);
-      pedGroup.add(legL, legR);
+        this.scene.add(pedGroup);
+        this.pedestrians.push({
+          mesh: pedGroup, legL, legR, t, side, sideOffset,
+          speed: (0.00048 + (i % 4) * 0.00014) * (i % 3 === 0 ? -1 : 1), phase: i * 0.9
+        });
+      }
+    }
+  }
 
-      this.scene.add(pedGroup);
-      this.pedestrians.push({
-        mesh: pedGroup,
-        legL,
-        legR,
-        t,
-        side,
-        sideOffset,
-        speed: (0.0005 + (i % 4) * 0.00015) * (i % 3 === 0 ? -1 : 1),
-        phase: i * 0.9
+  buildJaipurStreetLife() {
+    const khakiMat = new THREE.MeshStandardMaterial({ color: 0xc2a878, roughness: 0.85 });
+    const vestMat = new THREE.MeshStandardMaterial({ color: 0xd9f99d, emissive: 0x3f6212, roughness: 0.5 });
+    const policeCapMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xb97a45, roughness: 0.75 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.88 });
+    const tinMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.55, roughness: 0.45 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8, roughness: 0.3 });
+
+    // 1. Real Traffic Police Havaldars stationed at every Traffic Signal Naka
+    for (const tl of this.trafficLights) {
+      const s = this.getSampleAt(tl.t);
+      const pos = s.point.clone().addScaledVector(s.right, this.roadWidth * 0.5 + 1.8);
+      const havaldar = new THREE.Group();
+      havaldar.position.set(pos.x, pos.y, pos.z);
+      havaldar.rotation.y = Math.atan2(-s.right.x, -s.right.z);
+
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.75, 0.24), khakiMat);
+      legs.position.y = 0.38;
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.28), khakiMat);
+      torso.position.y = 1.1;
+      torso.castShadow = true;
+      const vest = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.48, 0.3), vestMat);
+      vest.position.y = 1.12;
+      const armRaised = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.14), khakiMat);
+      armRaised.position.set(0.32, 1.48, 0.12);
+      armRaised.rotation.x = -0.7;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), skinMat);
+      head.position.y = 1.62;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.12, 10), policeCapMat);
+      cap.position.y = 1.78;
+      havaldar.add(legs, torso, vest, armRaised, head, cap);
+      this.scene.add(havaldar);
+    }
+
+    // 2. Roadside Chai Tapris (Tea Stalls) + Chaiwala
+    const tapriTs = [0.06, 0.18, 0.31, 0.47, 0.59, 0.73, 0.84, 0.94];
+    for (let i = 0; i < tapriTs.length; i++) {
+      const s = this.getSampleAt(tapriTs[i]);
+      if (s.point.y > 1.2) continue;
+      const side = i % 2 === 0 ? 1 : -1;
+      const pos = s.point.clone().addScaledVector(s.right, side * (this.roadWidth * 0.5 + 4.8));
+      if (this.isTooCloseToAnyRoad(pos.x, pos.z, this.roadWidth * 0.5 + 3.0)) continue;
+
+      const tapri = new THREE.Group();
+      tapri.position.set(pos.x, pos.y, pos.z);
+      tapri.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.05, 1.5), woodMat);
+      counter.position.y = 0.52;
+      counter.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 2.4), tinMat);
+      roof.position.y = 2.55;
+      roof.rotation.z = 0.08 * side;
+      const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.32, 10), brassMat);
+      kettle.position.set(-0.6, 1.2, 0);
+      const signTex = createSignTexture('CHAI TAPRI • चाय टपरी', 'MASALA CHAI & BUN MASKA ₹10', '#92400e', '#fef3c7');
+      const board = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.65, 0.1), new THREE.MeshBasicMaterial({ map: signTex }));
+      board.position.set(0, 2.9, 0);
+
+      // Chaiwala standing behind counter
+      const vendor = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.1, 0.26), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+      vendor.position.set(0.3, 1.05, -0.55 * side);
+      const vHead = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 8), skinMat);
+      vHead.position.set(0.3, 1.75, -0.55 * side);
+      tapri.add(counter, roof, kettle, board, vendor, vHead);
+      this.scene.add(tapri);
+    }
+
+    // 3. Sabziwalas (4-Wheel Wooden Vegetable Thela Carts + Vendor)
+    const sabziTs = [0.09, 0.22, 0.36, 0.52, 0.65, 0.77, 0.88, 0.97];
+    const vegColors = [0xdc2626, 0x16a34a, 0xeab308, 0x7c3aed];
+    for (let i = 0; i < sabziTs.length; i++) {
+      const s = this.getSampleAt(sabziTs[i]);
+      if (s.point.y > 1.2) continue;
+      const side = i % 2 === 0 ? -1 : 1;
+      const pos = s.point.clone().addScaledVector(s.right, side * (this.roadWidth * 0.5 + 3.2));
+      if (this.isTooCloseToAnyRoad(pos.x, pos.z, this.roadWidth * 0.5 + 2.2)) continue;
+
+      const cart = new THREE.Group();
+      cart.position.set(pos.x, pos.y, pos.z);
+      cart.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.25, 2.5), woodMat);
+      bed.position.y = 0.75;
+      bed.castShadow = true;
+      cart.add(bed);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.1, 10);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+      [[-0.78, -0.85], [0.78, -0.85], [-0.78, 0.85], [0.78, 0.85]].forEach(([wx, wz]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(wx, 0.32, wz);
+        cart.add(w);
       });
+
+      // Colorful vegetable mounds (tomatoes, greens, potatoes, brinjal)
+      for (let v = 0; v < 4; v++) {
+        const mound = new THREE.Mesh(
+          new THREE.SphereGeometry(0.32, 8, 6),
+          new THREE.MeshStandardMaterial({ color: vegColors[v], roughness: 0.75 })
+        );
+        mound.scale.y = 0.65;
+        mound.position.set((v % 2 === 0 ? -0.35 : 0.35), 0.96, (v < 2 ? -0.55 : 0.55));
+        cart.add(mound);
+      }
+
+      const sabziwala = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.25, 0.28), new THREE.MeshStandardMaterial({ color: 0xfbbf24 }));
+      sabziwala.position.set(0, 0.85, -1.65);
+      const sHead = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 8), skinMat);
+      sHead.position.set(0, 1.62, -1.65);
+      cart.add(sabziwala, sHead);
+      this.scene.add(cart);
+    }
+
+    // 4. Jaipur Cafes (Outdoor Umbrella Tables + Awning)
+    const cafeList = [
+      { t: 0.15, name: 'MI ROAD COFFEE HOUSE', sub: 'OPEN AIR CAFE • COLD COFFEE' },
+      { t: 0.34, name: 'TAPRI CENTRAL CAFE', sub: 'ROOFTOP & STREET BISTRO' },
+      { t: 0.61, name: 'WTP PINK CITY CAFE', sub: 'ESPRESSO • SANDWICHES' },
+      { t: 0.79, name: 'AMER HERITAGE CAFE', sub: 'FORT VIEW • LASSI & SNACKS' }
+    ];
+    for (const cf of cafeList) {
+      const s = this.getSampleAt(cf.t);
+      if (s.point.y > 1.2) continue;
+      const pos = s.point.clone().addScaledVector(s.right, -(this.roadWidth * 0.5 + 7.5));
+      if (this.isTooCloseToAnyRoad(pos.x, pos.z, this.roadWidth * 0.5 + 4.5)) continue;
+
+      const cafe = new THREE.Group();
+      cafe.position.set(pos.x, pos.y, pos.z);
+      cafe.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+
+      const bldg = new THREE.Mesh(
+        new THREE.BoxGeometry(5.5, 4.4, 7.5),
+        new THREE.MeshStandardMaterial({ color: 0xe6ccb2, roughness: 0.82 })
+      );
+      bldg.position.set(-2.2, 2.2, 0);
+      bldg.castShadow = true;
+      const awning = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.2, 7.2),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.7 })
+      );
+      awning.position.set(1.2, 2.9, 0);
+      awning.rotation.z = -0.25;
+      const signTex = createSignTexture(cf.name, cf.sub, '#1e293b', '#fde047');
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, 6.2), new THREE.MeshBasicMaterial({ map: signTex }));
+      board.position.set(0.6, 3.8, 0);
+
+      // 2 Outdoor Cafe Umbrella Tables
+      for (const tz of [-1.8, 1.8]) {
+        const table = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.08, 12), woodMat);
+        table.position.set(2.2, 0.82, tz);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.82, 8), tinMat);
+        leg.position.set(2.2, 0.41, tz);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), tinMat);
+        pole.position.set(2.2, 1.95, tz);
+        const umb = new THREE.Mesh(
+          new THREE.ConeGeometry(1.35, 0.55, 8),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 })
+        );
+        umb.position.set(2.2, 3.05, tz);
+        cafe.add(table, leg, pole, umb);
+      }
+      cafe.add(bldg, awning, board);
+      this.scene.add(cafe);
+    }
+
+    // 5. Jaipur Schools (Gate, Building & Signboard)
+    const schools = [
+      { t: 0.24, name: 'JAIPUR PUBLIC SCHOOL', sub: 'SLOW • SCHOOL ZONE AHEAD' },
+      { t: 0.54, name: 'MAHARANI GAYATRI SCHOOL', sub: 'MANSAROVAR CAMPUS • 30 KM/H' },
+      { t: 0.91, name: 'PINK CITY ACADEMY', sub: 'CHILDREN CROSSING • HORN SOFTLY' }
+    ];
+    for (const sc of schools) {
+      const s = this.getSampleAt(sc.t);
+      if (s.point.y > 1.2) continue;
+      const pos = s.point.clone().addScaledVector(s.right, this.roadWidth * 0.5 + 11.0);
+      if (this.isTooCloseToAnyRoad(pos.x, pos.z, this.roadWidth * 0.5 + 7.0)) continue;
+
+      const sch = new THREE.Group();
+      sch.position.set(pos.x, pos.y, pos.z);
+      sch.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+
+      const mainHall = new THREE.Mesh(
+        new THREE.BoxGeometry(8, 7.5, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf5ebe0, roughness: 0.85 })
+      );
+      mainHall.position.set(2.5, 3.75, 0);
+      mainHall.castShadow = true;
+      const signTex = createSignTexture(sc.name, sc.sub, '#1e3a8a', '#ffffff');
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.5, 9.5), new THREE.MeshBasicMaterial({ map: signTex }));
+      board.position.set(-1.7, 5.2, 0);
+      sch.add(mainHall, board);
+      this.scene.add(sch);
     }
   }
 

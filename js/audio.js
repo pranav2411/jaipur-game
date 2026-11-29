@@ -251,23 +251,17 @@ export class SoundManager {
     return this.customSongTitle;
   }
 
-  pickIndianVoice(preferMale = true) {
+  pickIndianVoice() {
     if (!('speechSynthesis' in window)) return null;
     const voices = window.speechSynthesis.getVoices();
-    if (preferMale) {
-      return (
-        voices.find((v) => /Neel|Rishi|Prabhat|Madhur|Hemant|Ravi|Male/i.test(v.name) && /hi|en-IN/i.test(v.lang)) ||
-        voices.find((v) => v.lang === 'en-IN') ||
-        voices.find((v) => v.lang && v.lang.startsWith('hi'))
-      );
-    }
     return (
+      voices.find((v) => v.lang && v.lang.startsWith('hi') && /Neel|Prabhat|Madhur|Hemant|Ravi|Male/i.test(v.name)) ||
       voices.find((v) => v.lang && v.lang.startsWith('hi')) ||
       voices.find((v) => v.lang === 'en-IN')
     );
   }
 
-  // Trigger varied Jaipur street banter (male-preferred, varied pitch, non-repetitive)
+  // Trigger varied Jaipur street banter (speaks Hindi on hi-IN voice, or clean English sub on en-IN)
   triggerStreetVoice(forceIndex = null) {
     if (this.muted) return;
     const idx = forceIndex !== null
@@ -281,10 +275,12 @@ export class SoundManager {
 
     if ('speechSynthesis' in window) {
       try {
-        const indianVoice = this.pickIndianVoice(true);
+        const indianVoice = this.pickIndianVoice();
         if (indianVoice) {
           window.speechSynthesis.cancel();
-          const cleanSpeech = line.text.replace(/[!।]+/g, ', ').trim();
+          const isHindi = indianVoice.lang && indianVoice.lang.startsWith('hi');
+          const rawSpeech = isHindi ? line.text : line.sub;
+          const cleanSpeech = rawSpeech.replace(/[!।,;—–-]+/g, ' ').replace(/\s+/g, ' ').trim();
           const utter = new SpeechSynthesisUtterance(cleanSpeech);
           utter.voice = indianVoice;
           utter.lang = indianVoice.lang;
@@ -313,10 +309,12 @@ export class SoundManager {
 
     if ('speechSynthesis' in window) {
       try {
-        const indianVoice = this.pickIndianVoice(true);
+        const indianVoice = this.pickIndianVoice();
         if (indianVoice) {
           window.speechSynthesis.cancel();
-          const cleanSpeech = text.replace(/[!।]+/g, ', ').trim();
+          const isHindi = indianVoice.lang && indianVoice.lang.startsWith('hi');
+          const rawSpeech = isHindi ? text : 'Pull over to the side! Jaipur Traffic Police issuing your E Challan.';
+          const cleanSpeech = rawSpeech.replace(/[!।,;—–-]+/g, ' ').replace(/\s+/g, ' ').trim();
           const utter = new SpeechSynthesisUtterance(cleanSpeech);
           utter.voice = indianVoice;
           utter.lang = indianVoice.lang;

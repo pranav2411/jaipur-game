@@ -152,7 +152,7 @@ function createAsphaltTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 180);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -347,29 +347,71 @@ export class JaipurWorld {
   }
 
   buildEnvironment() {
-    this.scene.background = new THREE.Color(0xefb0a1);
-    this.scene.fog = new THREE.FogExp2(0xefb0a1, 0.00095);
+    this.scene.background = new THREE.Color(0xe8b59e);
+    this.scene.fog = new THREE.FogExp2(0xe8b59e, 0.00072);
 
-    const hemi = new THREE.HemisphereLight(0xfff0dd, 0x5c3a42, 1.35);
+    // Procedural Golden-Hour Jaipur Atmospheric Sky Dome + Sun Halo
+    const skyGeo = new THREE.SphereGeometry(1420, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        sunDir: { value: new THREE.Vector3(0.5, 0.42, 0.38).normalize() }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 sunDir;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 zenith = vec3(0.20, 0.36, 0.62);
+          vec3 midSky = vec3(0.76, 0.56, 0.58);
+          vec3 horizon = vec3(0.95, 0.74, 0.60);
+          vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
+          col = mix(col, zenith, smoothstep(0.24, 0.85, h));
+          float sunAmt = max(dot(dir, sunDir), 0.0);
+          col += vec3(1.0, 0.86, 0.58) * pow(sunAmt, 14.0) * 0.45;
+          col += vec3(1.0, 0.96, 0.85) * smoothstep(0.997, 0.9996, sunAmt);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(this.skyDome);
+
+    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x4e363c, 1.25);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff3db, 1.85);
-    sun.position.set(160, 260, 120);
-    sun.castShadow = true;
-    sun.shadow.mapSize.width = 1024;
-    sun.shadow.mapSize.height = 1024;
-    sun.shadow.camera.near = 20;
-    sun.shadow.camera.far = 900;
-    const d = 240;
-    sun.shadow.camera.left = -d;
-    sun.shadow.camera.right = d;
-    sun.shadow.camera.top = d;
-    sun.shadow.camera.bottom = -d;
-    this.scene.add(sun);
+    this.sunOffset = new THREE.Vector3(120, 210, 90);
+    this.sun = new THREE.DirectionalLight(0xfff2d6, 2.05);
+    this.sun.position.copy(this.sunOffset);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.width = 2048;
+    this.sun.shadow.mapSize.height = 2048;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.camera.near = 20;
+    this.sun.shadow.camera.far = 620;
+    const d = 140;
+    this.sun.shadow.camera.left = -d;
+    this.sun.shadow.camera.right = d;
+    this.sun.shadow.camera.top = d;
+    this.sun.shadow.camera.bottom = -d;
+    this.scene.add(this.sun);
+    this.scene.add(this.sun.target);
 
     const groundGeo = new THREE.PlaneGeometry(3600, 3600);
-    const groundMat = new THREE.MeshLambertMaterial({
-      map: createJaipurGroundMapTexture()
+    const groundMat = new THREE.MeshStandardMaterial({
+      map: createJaipurGroundMapTexture(),
+      roughness: 0.94,
+      metalness: 0.02
     });
     this.groundMesh = new THREE.Mesh(groundGeo, groundMat);
     this.groundMesh.rotation.x = -Math.PI / 2;
@@ -441,12 +483,6 @@ export class JaipurWorld {
         img.onload = () => {
           mCtx.drawImage(img, dx * 256, dy * 256, 256, 256);
           loadedTiles++;
-          if (this.groundMesh && (loadedTiles === 16 || loadedTiles % 4 === 0)) {
-            const realMapTex = new THREE.CanvasTexture(mapCanvas);
-            realMapTex.needsUpdate = true;
-            this.groundMesh.material.map = realMapTex;
-            this.groundMesh.material.needsUpdate = true;
-          }
         };
         img.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/13/${startX + dx}/${startY + dy}.png`;
       }
@@ -1240,11 +1276,13 @@ export class JaipurWorld {
   }
 
   buildCityScenery() {
-    const pinkMat = new THREE.MeshLambertMaterial({ map: this.pinkFacadeTex });
-    const ochreMat = new THREE.MeshLambertMaterial({ map: this.ochreFacadeTex });
-    const glassMat = new THREE.MeshLambertMaterial({ map: this.glassTex });
-    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c3d2e });
-    const leafMat = new THREE.MeshLambertMaterial({ color: 0x2e7d32 });
+    const pinkMat = new THREE.MeshStandardMaterial({ map: this.pinkFacadeTex, roughness: 0.86, metalness: 0.04 });
+    const ochreMat = new THREE.MeshStandardMaterial({ map: this.ochreFacadeTex, roughness: 0.86, metalness: 0.04 });
+    const glassMat = new THREE.MeshStandardMaterial({ map: this.glassTex, roughness: 0.14, metalness: 0.72 });
+    const parapetMat = new THREE.MeshStandardMaterial({ color: 0xf4dec8, roughness: 0.8 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.92 });
+    const leafMatA = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.85 });
+    const leafMatB = new THREE.MeshStandardMaterial({ color: 0x3b8c3f, roughness: 0.85 });
 
     const buildingCount = 80;
     for (let i = 0; i < buildingCount; i++) {
@@ -1270,17 +1308,27 @@ export class JaipurWorld {
         }
 
         let mat = pinkMat;
-        if (t > 0.54 && t < 0.70) mat = Math.random() > 0.35 ? glassMat : ochreMat;
+        const isGlass = t > 0.54 && t < 0.70 && Math.random() > 0.35;
+        if (isGlass) mat = glassMat;
         else if (Math.random() > 0.65) mat = ochreMat;
 
         const bMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         bMesh.position.set(pos.x, h * 0.5, pos.z);
         bMesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+        bMesh.castShadow = true;
+        bMesh.receiveShadow = true;
         this.scene.add(bMesh);
+
+        if (!isGlass) {
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.7, d + 0.5), parapetMat);
+          trim.position.set(pos.x, h + 0.35, pos.z);
+          trim.rotation.y = bMesh.rotation.y;
+          this.scene.add(trim);
+        }
       }
     }
 
-    // 90 Roadside Trees
+    // 90 Realistic Multi-Cluster Roadside Neem & Ashoka Trees
     const treeCount = 90;
     for (let i = 0; i < treeCount; i++) {
       const t = i / treeCount;
@@ -1300,15 +1348,45 @@ export class JaipurWorld {
       const tree = new THREE.Group();
       tree.position.set(pos.x, 0, pos.z);
 
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 2.8, 6), trunkMat);
-      trunk.position.y = 1.4;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, 3.0, 7), trunkMat);
+      trunk.position.y = 1.5;
+      trunk.castShadow = true;
       tree.add(trunk);
 
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 0), leafMat);
-      crown.position.y = 3.8;
-      tree.add(crown);
+      const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75, 1), leafMatA);
+      c1.position.set(0, 3.9, 0);
+      c1.castShadow = true;
+      const c2 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1), leafMatB);
+      c2.position.set(0.95, 3.4, 0.45);
+      c2.castShadow = true;
+      const c3 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 1), leafMatA);
+      c3.position.set(-0.85, 3.5, -0.5);
+      c3.castShadow = true;
+      tree.add(c1, c2, c3);
 
       this.scene.add(tree);
+    }
+
+    // 48 Jaipur Heritage Streetlamps along the main ring
+    const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x2d3748, metalness: 0.7, roughness: 0.35 });
+    const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0 });
+    for (let i = 0; i < 48; i++) {
+      const t = i / 48;
+      const s = this.getSampleAt(t);
+      const side = i % 2 === 0 ? -1 : 1;
+      const pos = s.point.clone().addScaledVector(s.right, side * (this.roadWidth * 0.5 + 1.0));
+      const lamp = new THREE.Group();
+      lamp.position.set(pos.x, pos.y, pos.z);
+      lamp.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 6.2, 6), lampPoleMat);
+      post.position.y = 3.1;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.1), lampPoleMat);
+      arm.position.set(-side * 0.65, 6.1, 0);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), lampGlowMat);
+      bulb.position.set(-side * 1.25, 5.95, 0);
+      lamp.add(post, arm, bulb);
+      this.scene.add(lamp);
     }
 
     // Distant Aravalli Mountain Range (kept well outside the expanded 1.5x Jaipur loop)
@@ -1530,6 +1608,14 @@ export class JaipurWorld {
 
     if (this.waterMesh) {
       this.waterMesh.position.y = 0.05 + Math.sin(time * 2.0) * 0.04;
+    }
+
+    if (this.sun && focusPos) {
+      this.sun.position.copy(focusPos).add(this.sunOffset);
+      this.sun.target.position.copy(focusPos);
+    }
+    if (this.skyDome && focusPos) {
+      this.skyDome.position.set(focusPos.x, 0, focusPos.z);
     }
 
     this.updateTrafficLights(dt);

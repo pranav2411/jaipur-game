@@ -40,6 +40,9 @@ class JaipurRushGame {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
     try {
@@ -236,6 +239,41 @@ class JaipurRushGame {
     };
   }
 
+  createContactShadow(width = 2.6, length = 4.4) {
+    if (!this._contactShadowTex) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
+      g.addColorStop(0, 'rgba(0, 0, 0, 0.58)');
+      g.addColorStop(0.65, 'rgba(0, 0, 0, 0.25)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      this._contactShadowTex = new THREE.CanvasTexture(c);
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      map: this._contactShadowTex,
+      transparent: true,
+      depthWrite: false
+    });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, length), mat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.y = 0.04;
+    return plane;
+  }
+
+  enableVehicleShadows(mesh, width = 2.6, length = 4.4) {
+    mesh.traverse((c) => {
+      if (c.isMesh) {
+        c.castShadow = true;
+        c.receiveShadow = true;
+      }
+    });
+    mesh.add(this.createContactShadow(width, length));
+  }
+
   setupPlayerMesh(type) {
     if (this.player.mesh) {
       this.scene.remove(this.player.mesh);
@@ -243,20 +281,15 @@ class JaipurRushGame {
 
     this.player.type = type;
     this.player.mesh = createVehicleMesh(type);
+    const isBus = type === 'bus';
+    const isTwo = type === 'scooter' || type === 'xpulse' || type === 'bike';
+    this.enableVehicleShadows(
+      this.player.mesh,
+      isBus ? 3.2 : isTwo ? 1.4 : 2.5,
+      isBus ? 8.2 : isTwo ? 2.8 : 4.2
+    );
     this.scene.add(this.player.mesh);
-
-    // Glowing yellow-green speed arc ring under player vehicle
-    const ringGeo = new THREE.RingGeometry(1.7, 2.35, 28);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xd9ed42,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.55
-    });
-    this.speedRing = new THREE.Mesh(ringGeo, ringMat);
-    this.speedRing.rotation.x = -Math.PI / 2;
-    this.speedRing.position.y = 0.06;
-    this.player.mesh.add(this.speedRing);
+    this.speedRing = null;
 
     // Twin Cyan/Blue Afterburner Nitro Exhaust Flames
     const flameGeo = new THREE.ConeGeometry(0.38, 2.4, 10);
@@ -288,6 +321,7 @@ class JaipurRushGame {
 
   setupPoliceMesh() {
     this.police.mesh = createVehicleMesh('police');
+    this.enableVehicleShadows(this.police.mesh, 2.6, 4.6);
     this.police.mesh.visible = false;
     this.scene.add(this.police.mesh);
   }
@@ -302,6 +336,13 @@ class JaipurRushGame {
 
     AI_DRIVERS.forEach((cfg, idx) => {
       const mesh = createVehicleMesh(cfg.vehicle, cfg.tint);
+      const isBus = cfg.vehicle === 'bus';
+      const isTwo = cfg.vehicle === 'scooter' || cfg.vehicle === 'xpulse' || cfg.vehicle === 'bike';
+      this.enableVehicleShadows(
+        mesh,
+        isBus ? 3.2 : isTwo ? 1.4 : 2.5,
+        isBus ? 8.2 : isTwo ? 2.8 : 4.2
+      );
       this.scene.add(mesh);
 
       // Tight 2-wide Grand Prix starting grid right at the start line so all 8 racers start together!

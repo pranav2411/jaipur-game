@@ -156,6 +156,34 @@ function createAsphaltTexture() {
   return tex;
 }
 
+function createAsphaltRoughnessMap() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#9a9a9a';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle damp tire-track gloss & aggregate micro-variation
+  ctx.fillStyle = 'rgba(70, 70, 70, 0.45)';
+  ctx.fillRect(42, 0, 44, 256);
+  ctx.fillRect(170, 0, 44, 256);
+
+  for (let i = 0; i < 2400; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const g = Math.floor(90 + Math.random() * 120);
+    ctx.fillStyle = `rgb(${g},${g},${g})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 180);
+  tex.anisotropy = 8;
+  return tex;
+}
+
 // Create a detailed Jaipur Satellite + Google-Map-style Ground Texture with real OSM tile streaming
 function createJaipurGroundMapTexture() {
   const canvas = document.createElement('canvas');
@@ -220,6 +248,12 @@ function createJaipurFacadeTexture(bgColor = '#d86c56', archColor = '#fff3e6') {
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, 256, 256);
 
+  // Subtle sandstone mortar & weathering grain
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,240,220,0.06)';
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 2);
+  }
+
   ctx.strokeStyle = archColor;
   ctx.lineWidth = 3;
 
@@ -230,7 +264,7 @@ function createJaipurFacadeTexture(bgColor = '#d86c56', archColor = '#fff3e6') {
 
     for (let col = 0; col < 4; col++) {
       const x = col * 64 + 10;
-      ctx.fillStyle = '#3b1c22';
+      ctx.fillStyle = '#241116';
       ctx.beginPath();
       ctx.moveTo(x, y + 54);
       ctx.lineTo(x, y + 24);
@@ -240,7 +274,7 @@ function createJaipurFacadeTexture(bgColor = '#d86c56', archColor = '#fff3e6') {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = (row + col) % 2 === 0 ? '#ffcf6b' : '#523038';
+      ctx.fillStyle = (row + col) % 3 === 0 ? '#ffd584' : '#321c22';
       ctx.fillRect(x + 8, y + 24, 28, 26);
     }
   }
@@ -328,8 +362,9 @@ export class JaipurWorld {
     this.scene.add(this.routeGuideGroup);
 
     this.asphaltTex = createAsphaltTexture();
-    this.pinkFacadeTex = createJaipurFacadeTexture('#d96b55', '#fff2e2');
-    this.ochreFacadeTex = createJaipurFacadeTexture('#d89448', '#fff4e4');
+    this.asphaltRoughTex = createAsphaltRoughnessMap();
+    this.pinkFacadeTex = createJaipurFacadeTexture('#b85948', '#edd9c5');
+    this.ochreFacadeTex = createJaipurFacadeTexture('#b57c3f', '#eddcc8');
     this.glassTex = createGlassTexture();
 
     this.buildEnvironment();
@@ -575,10 +610,10 @@ export class JaipurWorld {
       curbPositionsR.push(rInner.x, rInner.y + curbH, rInner.z);
       curbPositionsR.push(rOuter.x, rOuter.y + curbH, rOuter.z);
 
-      const isYellow = i % 2 === 0;
-      const rCol = isYellow ? 1.0 : 0.15;
-      const gCol = isYellow ? 0.82 : 0.15;
-      const bCol = isYellow ? 0.05 : 0.18;
+      const isLightStone = i % 2 === 0;
+      const rCol = isLightStone ? 0.68 : 0.48;
+      const gCol = isLightStone ? 0.61 : 0.43;
+      const bCol = isLightStone ? 0.56 : 0.40;
       curbColors.push(rCol, gCol, bCol, rCol, gCol, bCol);
 
       if (i < segs) {
@@ -602,8 +637,12 @@ export class JaipurWorld {
     // DoubleSide ensures the road is NEVER culled from any camera angle!
     const roadMat = new THREE.MeshStandardMaterial({
       map: this.asphaltTex,
-      roughness: 0.78,
-      metalness: 0.08,
+      roughnessMap: this.asphaltRoughTex,
+      bumpMap: this.asphaltRoughTex,
+      bumpScale: 0.04,
+      roughness: 0.48,
+      metalness: 0.16,
+      envMapIntensity: 1.55,
       side: THREE.DoubleSide
     });
 
@@ -1279,10 +1318,11 @@ export class JaipurWorld {
     const pinkMat = new THREE.MeshStandardMaterial({ map: this.pinkFacadeTex, roughness: 0.86, metalness: 0.04 });
     const ochreMat = new THREE.MeshStandardMaterial({ map: this.ochreFacadeTex, roughness: 0.86, metalness: 0.04 });
     const glassMat = new THREE.MeshStandardMaterial({ map: this.glassTex, roughness: 0.14, metalness: 0.72 });
-    const parapetMat = new THREE.MeshStandardMaterial({ color: 0xf4dec8, roughness: 0.8 });
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.92 });
-    const leafMatA = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.85 });
-    const leafMatB = new THREE.MeshStandardMaterial({ color: 0x3b8c3f, roughness: 0.85 });
+    const parapetMat = new THREE.MeshStandardMaterial({ color: 0xdec7b0, roughness: 0.85 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3d281e, roughness: 0.94 });
+    const leafMatA = new THREE.MeshStandardMaterial({ color: 0x244f26, roughness: 0.88 });
+    const leafMatB = new THREE.MeshStandardMaterial({ color: 0x2f6330, roughness: 0.88 });
+    const neonColors = [0xffb703, 0x00f5d4, 0xff5c8a, 0xfb8500];
 
     const buildingCount = 80;
     for (let i = 0; i < buildingCount; i++) {
@@ -1324,6 +1364,17 @@ export class JaipurWorld {
           trim.position.set(pos.x, h + 0.35, pos.z);
           trim.rotation.y = bMesh.rotation.y;
           this.scene.add(trim);
+
+          if (i % 2 === 0) {
+            const neonCol = neonColors[i % neonColors.length];
+            const shopStrip = new THREE.Mesh(
+              new THREE.BoxGeometry(w * 0.72, 0.32, d + 0.3),
+              new THREE.MeshBasicMaterial({ color: neonCol })
+            );
+            shopStrip.position.set(pos.x, 3.2, pos.z);
+            shopStrip.rotation.y = bMesh.rotation.y;
+            this.scene.add(shopStrip);
+          }
         }
       }
     }

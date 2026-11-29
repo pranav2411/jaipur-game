@@ -4,6 +4,10 @@
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   VEHICLE_CATALOG,
   VEHICLE_ORDER,
@@ -48,13 +52,31 @@ class JaipurRushGame {
     try {
       const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
       this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      this.scene.environmentIntensity = 1.3;
     } catch (_) {}
     this.camera = new THREE.PerspectiveCamera(
       60,
       window.innerWidth / window.innerHeight,
       0.5,
-      1500
+      1550
     );
+
+    // Next-Gen Post-Processing Pipeline (ACES + Cinematic Bloom)
+    this.composer = null;
+    try {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        0.38, // subtle cinematic bloom strength
+        0.55, // radius
+        0.86  // threshold: only headlights, taillights, streetlamps, neon & nitro bloom
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    } catch (_) {
+      this.composer = null;
+    }
 
     this.sound = new SoundManager();
     this.world = new JaipurWorld(this.scene);
@@ -309,6 +331,17 @@ class JaipurRushGame {
     this.flameMeshR.visible = false;
 
     this.player.mesh.add(this.flameMeshL, this.flameMeshR);
+
+    // Real Headlight SpotLight casting warm-white beam onto the asphalt ahead
+    if (!this.headlight) {
+      this.headlight = new THREE.SpotLight(0xfff6e5, 4.5, 58, Math.PI / 5, 0.55, 1.4);
+      this.headlightTarget = new THREE.Object3D();
+    }
+    this.headlight.position.set(0, 1.05, 1.4);
+    this.headlightTarget.position.set(0, 0.1, 22);
+    this.player.mesh.add(this.headlight);
+    this.player.mesh.add(this.headlightTarget);
+    this.headlight.target = this.headlightTarget;
 
     const startT = JAIPUR_DISTRICTS[this.selectedDistrict]?.startT || 0;
     const sample = this.world.getSampleAt(startT);
@@ -1615,6 +1648,9 @@ class JaipurRushGame {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      if (this.composer) {
+        this.composer.setSize(window.innerWidth, window.innerHeight);
+      }
     });
 
     // Keyboard Controls (including keys 1-7 for all 7 vehicles)
@@ -1990,7 +2026,11 @@ class JaipurRushGame {
     }
 
     this.updateCamera(rawDt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 }
 

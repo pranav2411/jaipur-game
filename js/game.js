@@ -45,14 +45,14 @@ class JaipurRushGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.85;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
     try {
       const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
       this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-      this.scene.environmentIntensity = 1.3;
+      this.scene.environmentIntensity = 0.55;
     } catch (_) {}
     this.camera = new THREE.PerspectiveCamera(
       60,
@@ -61,16 +61,16 @@ class JaipurRushGame {
       1550
     );
 
-    // Next-Gen Post-Processing Pipeline (ACES + Cinematic Bloom)
+    // Next-Gen Post-Processing Pipeline (ACES + Controlled HDR Bloom)
     this.composer = null;
     try {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(window.innerWidth, window.innerHeight),
-        0.38, // subtle cinematic bloom strength
-        0.55, // radius
-        0.86  // threshold: only headlights, taillights, streetlamps, neon & nitro bloom
+        0.24, // crisp subtle glow only on true bright lights
+        0.35, // radius
+        1.15  // HDR threshold: never bloom sunlit road/ground!
       );
       this.composer.addPass(this.bloomPass);
       this.composer.addPass(new OutputPass());
@@ -334,7 +334,7 @@ class JaipurRushGame {
 
     // Real Headlight SpotLight casting warm-white beam onto the asphalt ahead
     if (!this.headlight) {
-      this.headlight = new THREE.SpotLight(0xfff6e5, 4.5, 58, Math.PI / 5, 0.55, 1.4);
+      this.headlight = new THREE.SpotLight(0xfff4dc, 1.4, 48, Math.PI / 5.5, 0.6, 1.8);
       this.headlightTarget = new THREE.Object3D();
     }
     this.headlight.position.set(0, 1.05, 1.4);

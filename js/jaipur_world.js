@@ -153,6 +153,7 @@ function createAsphaltTexture() {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 180);
   tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -181,6 +182,7 @@ function createAsphaltRoughnessMap() {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 180);
   tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -233,6 +235,7 @@ function createJaipurGroundMapTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(6, 6);
+  tex.colorSpace = THREE.SRGBColorSpace;
 
   // Stream real OpenStreetMap Jaipur Map Tiles (Zoom 13 around 26.9124N, 75.7873E -> tile X: 5820..5821, Y: 3449..3450)
   // onto an overlay ground plane if browser has network access!
@@ -282,6 +285,7 @@ function createJaipurFacadeTexture(bgColor = '#d86c56', archColor = '#fff3e6') {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -382,8 +386,8 @@ export class JaipurWorld {
   }
 
   buildEnvironment() {
-    this.scene.background = new THREE.Color(0xe8b59e);
-    this.scene.fog = new THREE.FogExp2(0xe8b59e, 0.00072);
+    this.scene.background = new THREE.Color(0xc9a892);
+    this.scene.fog = new THREE.FogExp2(0xc9a892, 0.00042);
 
     // Procedural Golden-Hour Jaipur Atmospheric Sky Dome + Sun Halo
     const skyGeo = new THREE.SphereGeometry(1420, 32, 20);
@@ -407,14 +411,14 @@ export class JaipurWorld {
         void main() {
           vec3 dir = normalize(vWorldPos);
           float h = clamp(dir.y, 0.0, 1.0);
-          vec3 zenith = vec3(0.20, 0.36, 0.62);
-          vec3 midSky = vec3(0.76, 0.56, 0.58);
-          vec3 horizon = vec3(0.95, 0.74, 0.60);
-          vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
-          col = mix(col, zenith, smoothstep(0.24, 0.85, h));
+          vec3 zenith = vec3(0.08, 0.22, 0.48);
+          vec3 midSky = vec3(0.42, 0.48, 0.62);
+          vec3 horizon = vec3(0.78, 0.60, 0.48);
+          vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.25, h));
+          col = mix(col, zenith, smoothstep(0.22, 0.85, h));
           float sunAmt = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.86, 0.58) * pow(sunAmt, 14.0) * 0.45;
-          col += vec3(1.0, 0.96, 0.85) * smoothstep(0.997, 0.9996, sunAmt);
+          col += vec3(0.95, 0.72, 0.42) * pow(sunAmt, 18.0) * 0.32;
+          col += vec3(1.0, 0.94, 0.82) * smoothstep(0.9985, 0.9998, sunAmt) * 0.85;
           gl_FragColor = vec4(col, 1.0);
         }
       `
@@ -422,11 +426,11 @@ export class JaipurWorld {
     this.skyDome = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(this.skyDome);
 
-    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x4e363c, 1.25);
+    const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x4a3528, 0.55);
     this.scene.add(hemi);
 
     this.sunOffset = new THREE.Vector3(120, 210, 90);
-    this.sun = new THREE.DirectionalLight(0xfff2d6, 2.05);
+    this.sun = new THREE.DirectionalLight(0xffe6bd, 1.35);
     this.sun.position.copy(this.sunOffset);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.width = 2048;
@@ -445,8 +449,9 @@ export class JaipurWorld {
     const groundGeo = new THREE.PlaneGeometry(3600, 3600);
     const groundMat = new THREE.MeshStandardMaterial({
       map: createJaipurGroundMapTexture(),
-      roughness: 0.94,
-      metalness: 0.02
+      roughness: 0.96,
+      metalness: 0.0,
+      envMapIntensity: 0.22
     });
     this.groundMesh = new THREE.Mesh(groundGeo, groundMat);
     this.groundMesh.rotation.x = -Math.PI / 2;
@@ -639,10 +644,10 @@ export class JaipurWorld {
       map: this.asphaltTex,
       roughnessMap: this.asphaltRoughTex,
       bumpMap: this.asphaltRoughTex,
-      bumpScale: 0.04,
-      roughness: 0.48,
-      metalness: 0.16,
-      envMapIntensity: 1.55,
+      bumpScale: 0.03,
+      roughness: 0.72,
+      metalness: 0.08,
+      envMapIntensity: 0.55,
       side: THREE.DoubleSide
     });
 
@@ -1440,15 +1445,21 @@ export class JaipurWorld {
       this.scene.add(lamp);
     }
 
-    // Distant Aravalli Mountain Range (kept well outside the expanded 1.5x Jaipur loop)
-    const hillMat = new THREE.MeshLambertMaterial({ color: 0x8d5b4c });
-    for (let i = 0; i < 18; i++) {
-      const angle = (i / 18) * Math.PI * 2;
-      const r = 1220 + (i % 3) * 140;
-      const h = 110 + (i % 4) * 45;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(145, h, 8), hillMat);
-      cone.position.set(Math.cos(angle) * r, h * 0.5 - 5, Math.sin(angle) * r - 90);
-      this.scene.add(cone);
+    // Distant Aravalli Rocky Ridges & Mesas (sculpted plateaus instead of sharp pyramids)
+    const hillMatA = new THREE.MeshStandardMaterial({ color: 0x6b5344, roughness: 0.95 });
+    const hillMatB = new THREE.MeshStandardMaterial({ color: 0x555e43, roughness: 0.95 });
+    for (let i = 0; i < 20; i++) {
+      const angle = (i / 20) * Math.PI * 2;
+      const r = 1180 + (i % 3) * 140;
+      const h = 65 + (i % 4) * 28;
+      const ridge = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(140 + (i % 3) * 35, 1),
+        i % 2 === 0 ? hillMatA : hillMatB
+      );
+      ridge.scale.set(1.6, h / 140, 1.15);
+      ridge.position.set(Math.cos(angle) * r, h * 0.28 - 8, Math.sin(angle) * r - 90);
+      ridge.rotation.y = angle + 0.4;
+      this.scene.add(ridge);
     }
   }
 

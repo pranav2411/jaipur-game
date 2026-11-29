@@ -284,7 +284,8 @@ export class SoundManager {
         const indianVoice = this.pickIndianVoice(true);
         if (indianVoice) {
           window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(line.text);
+          const cleanSpeech = line.text.replace(/[!।]+/g, ', ').trim();
+          const utter = new SpeechSynthesisUtterance(cleanSpeech);
           utter.voice = indianVoice;
           utter.lang = indianVoice.lang;
           utter.rate = 0.98 + Math.random() * 0.08;
@@ -315,7 +316,8 @@ export class SoundManager {
         const indianVoice = this.pickIndianVoice(true);
         if (indianVoice) {
           window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
+          const cleanSpeech = text.replace(/[!।]+/g, ', ').trim();
+          const utter = new SpeechSynthesisUtterance(cleanSpeech);
           utter.voice = indianVoice;
           utter.lang = indianVoice.lang;
           utter.rate = 0.95;

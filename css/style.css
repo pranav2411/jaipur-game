@@ -1100,7 +1100,7 @@ html, body {
   color: #fca5a5;
 }
 
-@media (pointer: coarse), (max-width: 960px) {
+@media (hover: none) and (pointer: coarse) {
   .touch-steer-pad,
   .touch-pedal-pad {
     display: flex;
@@ -1110,6 +1110,9 @@ html, body {
   .key-hint {
     display: none;
   }
+}
+
+@media (max-width: 960px) {
 
   #music-bar {
     top: 6px;

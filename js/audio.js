@@ -21,12 +21,18 @@ export const YOUTUBE_PLAYLIST = [
 ];
 
 export const STREET_CALLOUTS = [
-  { text: 'खम्मा घणी सा! जयपुर में पधारो म्हारे देश!', sub: 'Welcome to Jaipur - The Pink City!' },
-  { text: 'ओ भाईसाब! आगे लाल बत्ती है, चालान कट जावेगो!', sub: 'Careful! Red traffic light ahead — Police Challan active!' },
-  { text: 'हवा महल, बड़ी चौपड़ सवारी ₹20! जल्दी बैठो!', sub: 'Hawa Mahal & Badi Chaupar shared auto callout' },
-  { text: 'वैशाली नगर, मानसरोवर, मालवीय नगर फ्लाईओवर क्लियर है!', sub: 'Vaishali Nagar, Mansarovar & Malviya Nagar Flyover route' },
-  { text: 'आमेर किला, जयगढ़, नाहरगढ़ दर्शन चालू है!', sub: 'Amber Fort, Jaigarh & Nahargarh Fort hilltop highway' },
-  { text: 'रैपरिया बालम को गानो बजाओ भाईसाब! माहौल बना दो!', sub: 'Rapperiya Baalam Rajasthani Hip-Hop playing!' }
+  { text: 'खम्मा घणी सा! जयपुर की सड़कों पे रेस चालू है, संभल के चलाओ!', sub: 'Welcome to Jaipur — Race smart & watch the signals!' },
+  { text: 'अरे भाईसाब! आगे लाल बत्ती है, पुलिस खड़ी है नाके पे!', sub: 'Heads up! Traffic signal & Police Naka ahead!' },
+  { text: 'हवा महल से बड़ी चौपड़, क्या शानदार कट मारा है गुरु!', sub: 'Clean overtake past Hawa Mahal & Badi Chaupar!' },
+  { text: 'वैशाली नगर फ्लाईओवर पे पूरी रफ़्तार, बस कंट्रोल मत खोना!', sub: 'Full throttle on Vaishali Nagar Flyover!' },
+  { text: 'आमेर और नाहरगढ़ का नज़ारा देखो, एकदम असली जयपुर वाइब!', sub: 'Scenic Amber & Nahargarh Fort highway!' },
+  { text: 'रैपरिया बालम का गाना बज रहा है, अब नाइट्रो दबा दो!', sub: 'Rapperiya Baalam bumping — hit Nitro on the straight!' }
+];
+
+export const POLICE_CALLOUTS = [
+  'गाड़ी साइड में लगाओ! जयपुर ट्रैफिक पुलिस, आपका ई-चालान कट रहा है!',
+  'ओए! लाल बत्ती तोड़ी है! साइड में रोको गाड़ी, लाइसेंस दिखाओ!',
+  'ओवरस्पीडिंग पकड़ी गई है! गाड़ी किनारे लो, चालान भरना पड़ेगा!'
 ];
 
 export class SoundManager {
@@ -243,7 +249,23 @@ export class SoundManager {
     return this.customSongTitle;
   }
 
-  // Trigger authentic Jaipur street callout banner + native Indian Hindi voice (Lekha/Rishi) if available
+  pickIndianVoice(preferMale = true) {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (preferMale) {
+      return (
+        voices.find((v) => /Neel|Rishi|Prabhat|Madhur|Hemant|Ravi|Male/i.test(v.name) && /hi|en-IN/i.test(v.lang)) ||
+        voices.find((v) => v.lang === 'en-IN') ||
+        voices.find((v) => v.lang && v.lang.startsWith('hi'))
+      );
+    }
+    return (
+      voices.find((v) => v.lang && v.lang.startsWith('hi')) ||
+      voices.find((v) => v.lang === 'en-IN')
+    );
+  }
+
+  // Trigger varied Jaipur street banter (male-preferred, varied pitch, non-repetitive)
   triggerStreetVoice(forceIndex = null) {
     if (this.muted) return;
     const idx = forceIndex !== null
@@ -257,21 +279,46 @@ export class SoundManager {
 
     if ('speechSynthesis' in window) {
       try {
-        const voices = window.speechSynthesis.getVoices();
-        // Prefer natural Indian Hindi / English-India voice (e.g. Lekha, Neel, Rishi, Google हिन्दी)
-        const indianVoice =
-          voices.find((v) => v.lang === 'hi-IN' && /Google|Lekha|Neel|Natural/i.test(v.name)) ||
-          voices.find((v) => v.lang && v.lang.startsWith('hi')) ||
-          voices.find((v) => v.lang === 'en-IN');
-
+        const indianVoice = this.pickIndianVoice(true);
         if (indianVoice) {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(line.text);
           utter.voice = indianVoice;
           utter.lang = indianVoice.lang;
-          utter.rate = 1.02;
-          utter.pitch = 1.0;
-          utter.volume = 0.85;
+          utter.rate = 0.98 + Math.random() * 0.08;
+          utter.pitch = 0.80 + Math.random() * 0.14;
+          utter.volume = 0.78;
+          window.speechSynthesis.speak(utter);
+        }
+      } catch (_) {}
+    }
+  }
+
+  speakPoliceVoice(reason = '') {
+    if (this.muted) return;
+    const isRedLight = /RED|SIGNAL/i.test(reason);
+    const isSpeed = /SPEED/i.test(reason);
+    const text = isRedLight
+      ? POLICE_CALLOUTS[1]
+      : isSpeed
+        ? POLICE_CALLOUTS[2]
+        : POLICE_CALLOUTS[0];
+
+    if (this.onVoiceSubtitle) {
+      this.onVoiceSubtitle(text, '🚔 Jaipur Traffic Police Havaldar — Pull Over!');
+    }
+
+    if ('speechSynthesis' in window) {
+      try {
+        const indianVoice = this.pickIndianVoice(true);
+        if (indianVoice) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.voice = indianVoice;
+          utter.lang = indianVoice.lang;
+          utter.rate = 0.95;
+          utter.pitch = 0.70; // Deep authoritative officer tone
+          utter.volume = 0.95;
           window.speechSynthesis.speak(utter);
         }
       } catch (_) {}

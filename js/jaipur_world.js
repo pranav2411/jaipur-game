@@ -1547,14 +1547,12 @@ export class JaipurWorld {
       0.04, 0.09, 0.15, 0.21, 0.27, 0.33, 0.39, 0.45, 0.51,
       0.57, 0.63, 0.69, 0.75, 0.81, 0.86, 0.91, 0.95, 0.98
     ];
-    const canisterBodyMat = new THREE.MeshLambertMaterial({ color: 0x00e5ff, emissive: 0x0088cc });
-    const canisterRingMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const glowRingMat = new THREE.MeshBasicMaterial({
-      color: 0x00f5d4,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.75
-    });
+    // Realistic Metallic Crimson NOS Nitrous Oxide Bottle + Chrome Neck + Brass Valve
+    const bottleMat = new THREE.MeshStandardMaterial({ color: 0xc1121f, metalness: 0.72, roughness: 0.24 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, metalness: 0.9, roughness: 0.18 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.85, roughness: 0.25 });
+    const labelMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.5 });
 
     padPositions.forEach((t, idx) => {
       const s = this.getSampleAt(t);
@@ -1562,22 +1560,35 @@ export class JaipurWorld {
       const pos = s.point.clone().addScaledVector(s.right, laneOffset);
 
       const group = new THREE.Group();
-      group.position.set(pos.x, pos.y + 0.9, pos.z);
+      group.position.set(pos.x, pos.y + 0.62, pos.z);
 
-      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 1.35, 10), canisterBodyMat);
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.12, 12), standMat);
+      stand.position.y = -0.54;
+      group.add(stand);
+
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.95, 14), bottleMat);
+      cyl.castShadow = true;
       group.add(cyl);
 
-      const topDome = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 8), canisterRingMat);
-      topDome.position.y = 0.65;
-      group.add(topDome);
+      const labelBand = new THREE.Mesh(new THREE.CylinderGeometry(0.246, 0.246, 0.28, 14), labelMat);
+      labelBand.position.y = 0.08;
+      group.add(labelBand);
 
-      const baseRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 1.25, 16), glowRingMat);
-      baseRing.rotation.x = -Math.PI / 2;
-      baseRing.position.y = -0.82;
-      group.add(baseRing);
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), bottleMat);
+      shoulder.position.y = 0.46;
+      group.add(shoulder);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.18, 10), chromeMat);
+      neck.position.y = 0.72;
+      group.add(neck);
+
+      const valve = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.022, 8, 12), brassMat);
+      valve.rotation.x = Math.PI / 2;
+      valve.position.y = 0.83;
+      group.add(valve);
 
       this.scene.add(group);
-      this.nitroPads.push({ mesh: group, point: pos, baseY: pos.y + 0.9, t, cooldown: 0 });
+      this.nitroPads.push({ mesh: group, point: pos, baseY: pos.y + 0.62, t, cooldown: 0 });
     });
 
     const coinGeo = new THREE.CylinderGeometry(0.65, 0.65, 0.16, 12);

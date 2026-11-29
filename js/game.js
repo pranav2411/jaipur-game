@@ -522,8 +522,9 @@ class JaipurRushGame {
 
   triggerCrashCam(impactPos) {
     if (this.crashCamCooldown > 0 || this.introActive) return;
-    this.crashCamTimer = 1.35;
-    this.crashCamCooldown = 4.5;
+    this.crashCamTimer = 0.55;
+    this.crashCamCooldown = 3.5;
+    this.cameraShake = 0.75;
     this.crashFocusPos.copy(impactPos);
     const vig = document.getElementById('crash-vignette');
     if (vig) vig.classList.remove('hidden');
@@ -764,11 +765,19 @@ class JaipurRushGame {
     const offRoadPenalty = this.player.offRoad ? 0.72 : 1.0;
     const maxSpd = stats.topSpeed * boostMult * offRoadPenalty;
 
-    // 100% Manual Throttle & Brake / Reverse
-    if (isThrottle) {
-      this.player.speed += stats.accel * (this.player.boosting ? 1.75 : 1.0) * dt;
-      if (this.player.speed > maxSpd) {
-        this.player.speed -= 18 * dt;
+    // 100% Manual Throttle & Brake / Reverse (with realistic torque curve & hard speed cap)
+    if (this.police.pullOverTimer > 0) {
+      this.player.speed = Math.max(0, this.player.speed - 28 * dt);
+    } else if (isThrottle) {
+      if (this.player.speed < maxSpd) {
+        const torque = Math.max(0.22, 1 - 0.62 * Math.max(0, this.player.speed) / maxSpd);
+        this.player.speed = Math.min(
+          maxSpd,
+          this.player.speed + stats.accel * torque * (this.player.boosting ? 1.65 : 1.0) * dt
+        );
+      } else {
+        // Bleed excess speed smoothly when coming off Nitro or going off-road
+        this.player.speed = Math.max(maxSpd, this.player.speed - 24 * dt);
       }
     } else if (isBraking) {
       if (this.player.speed > 0.5) {
@@ -1217,6 +1226,31 @@ class JaipurRushGame {
       return;
     }
 
+    // Active Pull-Over Sequence: Police PCR pulls alongside & orders you to stop
+    if (this.police.pullOverTimer > 0) {
+      this.police.pullOverTimer -= dt;
+      const ps = this.world.getSampleAt(this.player.trackT);
+      const targetPolPos = ps.point.clone()
+        .addScaledVector(ps.tangent, 6.5)
+        .addScaledVector(ps.right, 4.2);
+      this.police.pos.lerp(targetPolPos, Math.min(1, dt * 4));
+      this.police.heading = Math.atan2(ps.tangent.x, ps.tangent.z);
+      this.police.mesh.position.copy(this.police.pos);
+      this.police.mesh.rotation.y = this.police.heading;
+
+      if (this.police.pullOverTimer <= 0) {
+        this.police.pullOverTimer = 0;
+        this.player.speed = 0;
+        this.issueTrafficChallan(
+          'POLICE PULL-OVER • E-CHALLAN',
+          120,
+          `${this.police.reason} • Rajasthan Police PCR (RJ 14 PC 112)`
+        );
+        this.police.active = false;
+      }
+      return;
+    }
+
     // Active Pursuit Mode
     this.police.sirenTimer -= dt;
     if (this.police.sirenTimer <= 0) {
@@ -1236,18 +1270,15 @@ class JaipurRushGame {
     this.police.mesh.position.copy(this.police.pos);
     this.police.mesh.rotation.y = this.police.heading;
 
-    // When Police PCR catches up, physically STOP the player's vehicle & issue Challan!
+    // When Police PCR catches up, initiate realistic pull-over with Havaldar whistle & voice!
     const dx = this.player.pos.x - this.police.pos.x;
     const dz = this.player.pos.z - this.police.pos.z;
-    if (dx * dx + dz * dz < 11.5 && this.police.catchCooldown <= 0) {
-      this.police.catchCooldown = 8.0;
-      this.player.speed = 0; // Police stops your vehicle!
-      this.issueTrafficChallan(
-        'POLICE STOPPED YOU • CHALLAN',
-        120,
-        `${this.police.reason} • Rajasthan Police PCR (RJ 14 PC 112)`
-      );
-      this.police.active = false;
+    if (dx * dx + dz * dz < 16.0 && this.police.catchCooldown <= 0) {
+      this.police.catchCooldown = 10.0;
+      this.police.pullOverTimer = 2.0;
+      this.sound.playPoliceWhistle();
+      this.sound.speakPoliceVoice(this.police.reason);
+      this.showEventBanner('🚔 RAJASTHAN POLICE: PULL OVER TO THE SIDE!');
     }
   }
 
@@ -1339,19 +1370,6 @@ class JaipurRushGame {
           this.player.pos.z + Math.cos(this.player.heading) * 6
         );
       }
-      return;
-    }
-
-    // 2. Cinematic Slow-Mo Crash Orbit Camera
-    if (this.crashCamTimer > 0) {
-      const orbitAngle = this.player.heading + (1.35 - this.crashCamTimer) * 1.9 + 0.7;
-      const rad = 7.4;
-      this.camera.position.set(
-        this.crashFocusPos.x + Math.sin(orbitAngle) * rad,
-        this.crashFocusPos.y + 2.6,
-        this.crashFocusPos.z + Math.cos(orbitAngle) * rad
-      );
-      this.camera.lookAt(this.crashFocusPos.x, this.crashFocusPos.y + 1.0, this.crashFocusPos.z);
       return;
     }
 
@@ -2009,7 +2027,7 @@ class JaipurRushGame {
     let simDt = rawDt;
     if (this.crashCamTimer > 0) {
       this.crashCamTimer -= rawDt;
-      simDt = rawDt * 0.32; // Slow-motion cinematic crash replay!
+      simDt = rawDt * 0.52; // Brief realistic impact hitstop
       if (this.crashCamTimer <= 0) {
         this.crashCamTimer = 0;
         const vig = document.getElementById('crash-vignette');

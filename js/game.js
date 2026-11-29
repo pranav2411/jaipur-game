@@ -426,6 +426,7 @@ class JaipurRushGame {
 
   startRace() {
     this.sound.init();
+    this.sound.resumeAllSounds();
     const district = JAIPUR_DISTRICTS[this.selectedDistrict] || JAIPUR_DISTRICTS.full;
     const startT = district.startT;
     const sample = this.world.getSampleAt(startT);
@@ -532,6 +533,7 @@ class JaipurRushGame {
 
   returnToMenu() {
     this.state = 'MENU';
+    this.sound.pauseAllSounds();
     document.getElementById('hud-screen').classList.add('hidden');
     document.getElementById('pause-modal').classList.add('hidden');
     document.getElementById('results-modal').classList.add('hidden');
@@ -2010,9 +2012,11 @@ class JaipurRushGame {
   togglePause() {
     if (this.state === 'RACING') {
       this.state = 'PAUSED';
+      this.sound.pauseAllSounds();
       document.getElementById('pause-modal').classList.remove('hidden');
     } else if (this.state === 'PAUSED') {
       this.state = 'RACING';
+      this.sound.resumeAllSounds();
       this.player.lapStartTime = performance.now() - this.player.currentLapTime * 1000;
       document.getElementById('pause-modal').classList.add('hidden');
     }

@@ -60,8 +60,10 @@ export class SoundManager {
     this.ytPlaying = false;
     this.ytTrackIndex = 0;
 
-    // Street ambient callout state (visual banner + authentic horn/bell audio, NO robotic TTS)
-    this.voiceCooldown = 5.0;
+    // Street ambient callout state
+    this.voiceCooldown = 14.0;
+    this.paused = false;
+    this._wasYtPlayingBeforePause = false;
     this.onVoiceSubtitle = null;
     this.onTrackChange = null;
   }
@@ -346,66 +348,67 @@ export class SoundManager {
   }
 
   updateEngine(speedRatio, vehicleType = 'auto', boosting = false, dt = 0.016) {
-    if (!this.initialized) return;
+    if (!this.initialized || this.paused) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
     this.currentVehicleType = vehicleType;
 
     const now = this.ctx.currentTime;
-    const clamped = Math.max(0, Math.min(1.5, speedRatio));
+    const clamped = Math.max(0, Math.min(1.4, speedRatio));
+    // Realistic 5-gear RPM cycle so engine rises and shifts gears instead of whining endlessly
+    const gearRpm = clamped < 0.05 ? 0 : 0.25 + ((clamped * 4.2) % 1.0) * 0.75;
 
-    let baseFreq = 54;
-    let maxAdd = 135;
-    let filterBase = 280;
+    let baseFreq = 42;
+    let maxAdd = 56;
+    let filterBase = 180;
 
     if (vehicleType === 'erickshaw') {
-      baseFreq = 160;
-      maxAdd = 320;
-      filterBase = 650;
+      baseFreq = 95;
+      maxAdd = 110;
+      filterBase = 320;
       this.engineOsc.type = 'sine';
     } else if (vehicleType === 'bike') {
-      // Royal Enfield Classic 350 dug-dug thump
-      baseFreq = 38;
-      maxAdd = 115;
-      filterBase = 260;
-      this.engineOsc.type = 'sawtooth';
+      // Royal Enfield Classic 350 deep thump
+      baseFreq = 32;
+      maxAdd = 48;
+      filterBase = 190;
+      this.engineOsc.type = 'triangle';
     } else if (vehicleType === 'xpulse') {
-      // Hero XPulse 200 4V crisp rally single
-      baseFreq = 58;
-      maxAdd = 185;
-      filterBase = 480;
-      this.engineOsc.type = 'sawtooth';
+      baseFreq = 44;
+      maxAdd = 64;
+      filterBase = 240;
+      this.engineOsc.type = 'triangle';
     } else if (vehicleType === 'scooter') {
       // Honda Activa 6G smooth CVT hum
-      baseFreq = 72;
-      maxAdd = 150;
-      filterBase = 390;
-      this.engineOsc.type = 'triangle';
+      baseFreq = 54;
+      maxAdd = 55;
+      filterBase = 230;
+      this.engineOsc.type = 'sine';
     } else if (vehicleType === 'bus') {
-      // JCTSL Low-Floor Cummins turbo diesel roar
-      baseFreq = 34;
-      maxAdd = 85;
-      filterBase = 220;
-      this.engineOsc.type = 'sawtooth';
+      // JCTSL Low-Floor deep diesel rumble
+      baseFreq = 28;
+      maxAdd = 38;
+      filterBase = 160;
+      this.engineOsc.type = 'triangle';
     } else if (vehicleType === 'car') {
-      // Maruti Swift 1.2L K-Series
-      baseFreq = 52;
-      maxAdd = 175;
-      filterBase = 520;
-      this.engineOsc.type = 'sawtooth';
+      // Maruti Swift smooth 4-cylinder purr
+      baseFreq = 38;
+      maxAdd = 58;
+      filterBase = 240;
+      this.engineOsc.type = 'triangle';
     } else {
-      // Bajaj RE Auto 2-stroke / 4-stroke rasp
-      baseFreq = 60;
-      maxAdd = 140;
-      filterBase = 380;
-      this.engineOsc.type = 'square';
+      // Bajaj RE Auto warm thrum (no harsh square buzz)
+      baseFreq = 46;
+      maxAdd = 52;
+      filterBase = 210;
+      this.engineOsc.type = 'triangle';
     }
 
-    const freq = baseFreq + clamped * maxAdd + (boosting ? 45 : 0);
-    this.engineOsc.frequency.setTargetAtTime(freq, now, 0.05);
-    this.subOsc.frequency.setTargetAtTime(freq * 0.5, now, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(filterBase + clamped * 950 + (boosting ? 500 : 0), now, 0.06);
+    const freq = baseFreq + gearRpm * maxAdd + (boosting ? 18 : 0);
+    this.engineOsc.frequency.setTargetAtTime(freq, now, 0.06);
+    this.subOsc.frequency.setTargetAtTime(freq * 0.5, now, 0.06);
+    this.engineFilter.frequency.setTargetAtTime(filterBase + gearRpm * 280 + (boosting ? 160 : 0), now, 0.08);
 
-    const targetGain = this.muted ? 0.0001 : (0.045 + clamped * 0.095);
+    const targetGain = this.muted ? 0.0001 : (0.025 + gearRpm * 0.055);
     this.engineGain.gain.setTargetAtTime(targetGain, now, 0.08);
 
     // Only play fallback folk dholak rhythm if neither YouTube nor custom MP3 is playing
@@ -589,6 +592,44 @@ export class SoundManager {
     g.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.32);
+  }
+
+  pauseAllSounds() {
+    this.paused = true;
+    if (this.engineGain && this.ctx) {
+      this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.02);
+    }
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+    if (this.customAudio && !this.customAudio.paused) {
+      this._wasCustomPlayingBeforePause = true;
+      this.customAudio.pause();
+    } else {
+      this._wasCustomPlayingBeforePause = false;
+    }
+    if (this.ytReady && this.ytPlayer && this.ytPlaying) {
+      this._wasYtPlayingBeforePause = true;
+      this.ytPlayer.pauseVideo();
+    } else {
+      this._wasYtPlayingBeforePause = false;
+    }
+  }
+
+  resumeAllSounds() {
+    this.paused = false;
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.customAudio && this._wasCustomPlayingBeforePause && this.musicPlaying) {
+      this.customAudio.play().catch(() => {});
+    }
+    if (this.ytReady && this.ytPlayer && this._wasYtPlayingBeforePause && this.musicPlaying) {
+      this.ytPlayer.playVideo();
+    }
   }
 
   toggleMute() {

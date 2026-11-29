@@ -961,18 +961,6 @@ export class JaipurWorld {
       greenBulbBack.position.z = 0.32;
 
       group.add(redBulb, yellowBulb, greenBulb, redBulbBack, yellowBulbBack, greenBulbBack);
-
-      // Painted White Zebra Crosswalk & Stop Line on asphalt at each intersection
-      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
-      const stopLine = new THREE.Mesh(new THREE.BoxGeometry(this.roadWidth - 1.2, 0.03, 0.45), stripeMat);
-      stopLine.position.set(0, 0.14, -2.6);
-      group.add(stopLine);
-      for (let sx = -this.roadWidth * 0.5 + 1.6; sx <= this.roadWidth * 0.5 - 1.6; sx += 2.2) {
-        const zebra = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.03, 2.8), stripeMat);
-        zebra.position.set(sx, 0.14, 0);
-        group.add(zebra);
-      }
-
       this.scene.add(group);
 
       this.trafficLights.push({

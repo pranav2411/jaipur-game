@@ -380,8 +380,8 @@ export class JaipurWorld {
     this.buildJaipurHilltopForts();
     this.buildTrafficLights();
     this.buildCityScenery();
-    this.buildJaipurPedestrians();
-    this.buildJaipurStreetLife();
+    try { this.buildJaipurPedestrians(); } catch (e) { console.error('Pedestrians err:', e); }
+    try { this.buildJaipurStreetLife(); } catch (e) { console.error('StreetLife err:', e); }
     this.buildPickups();
     this.streamRealJaipurMapAndOSM();
   }

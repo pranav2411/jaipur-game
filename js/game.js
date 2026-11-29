@@ -61,22 +61,8 @@ class JaipurRushGame {
       1550
     );
 
-    // Next-Gen Post-Processing Pipeline (ACES + Controlled HDR Bloom)
+    // Direct ACES Filmic rendering (rock-solid across all WebGL GPUs)
     this.composer = null;
-    try {
-      this.composer = new EffectComposer(this.renderer);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(window.innerWidth, window.innerHeight),
-        0.24, // crisp subtle glow only on true bright lights
-        0.35, // radius
-        1.15  // HDR threshold: never bloom sunlit road/ground!
-      );
-      this.composer.addPass(this.bloomPass);
-      this.composer.addPass(new OutputPass());
-    } catch (_) {
-      this.composer = null;
-    }
 
     this.sound = new SoundManager();
     this.world = new JaipurWorld(this.scene);
@@ -2063,5 +2049,9 @@ class JaipurRushGame {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  window.jaipurGame = new JaipurRushGame();
+  try {
+    window.jaipurGame = new JaipurRushGame();
+  } catch (err) {
+    console.error('JaipurRushGame init error:', err);
+  }
 });

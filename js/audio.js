@@ -413,12 +413,7 @@ export class SoundManager {
     const targetGain = this.muted ? 0.0001 : (0.025 + gearRpm * 0.055);
     this.engineGain.gain.setTargetAtTime(targetGain, now, 0.08);
 
-    // Only play fallback folk dholak rhythm if neither YouTube nor custom MP3 is playing
-    if (this.musicPlaying && !this.muted && !this.customAudio && !this.ytPlaying) {
-      this.updateFolkSynthesizer(dt);
-    }
-
-    // Periodic ambient Jaipur callouts (subtitle only, no robotic TTS)
+    // Periodic ambient Jaipur callouts
     this.voiceCooldown -= dt;
     if (this.voiceCooldown <= 0) {
       this.voiceCooldown = 20 + Math.random() * 14;

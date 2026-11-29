@@ -2049,7 +2049,13 @@ class JaipurRushGame {
 
     this.updateCamera(rawDt);
     if (this.composer) {
-      this.composer.render();
+      try {
+        this.composer.render();
+      } catch (err) {
+        console.warn('Composer fallback to standard renderer:', err);
+        this.composer = null;
+        this.renderer.render(this.scene, this.camera);
+      }
     } else {
       this.renderer.render(this.scene, this.camera);
     }
